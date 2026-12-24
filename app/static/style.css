@@ -67,3 +67,23 @@ del{color:var(--bad)}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:760px){.shell{display:block}nav{position:sticky;height:auto;flex-direction:row;align-items:center;overflow-x:auto;z-index:2;padding:.5rem;border-bottom:1px solid var(--line)}nav strong,nav hr{display:none}nav .who{margin:0;padding:0;display:flex;align-items:center}nav .who span{display:none}main{padding:1rem}.chat{height:calc(100vh - 6rem)}.item{grid-template-columns:1fr 1fr}.item.cap{display:none}}
+
+/* printed documents: always light, A4 */
+.logo{max-width:200px;max-height:80px;display:block;margin-bottom:.5rem}
+.printing{min-height:100vh;padding:1rem}
+.bar{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;max-width:210mm;margin:0 auto 1rem}
+.bar label{display:flex;gap:.5rem;align-items:center;white-space:nowrap}.bar select{width:auto}
+.sheet{color-scheme:light;background:#fff;color:#17241f;width:210mm;max-width:100%;min-height:297mm;margin:auto;padding:16mm;border:1px solid var(--line);font-size:14px;display:flex;flex-direction:column;gap:7mm}
+.sheet header{display:flex;justify-content:space-between;gap:10mm;border-bottom:2px solid #0c5c4a;padding-bottom:5mm}
+.sheet h1{color:#0c5c4a;font-size:24px;line-height:1.3}.sheet .no{font-size:17px;font-weight:600;margin-bottom:2mm}
+.sheet strong{font-size:16px}.sheet .k{color:#5d6b65}
+.facts>div:has(.k){display:flex;justify-content:space-between;gap:6mm}
+.stamp{color:#a92f22;border:2px solid #a92f22;border-radius:4px;padding:0 3mm;margin-bottom:2mm;text-align:center;font-weight:600}
+.sheet th,.sheet td{border-color:#dbe2de;padding:2.2mm 2mm;color:inherit}
+.sheet th{background:#e3efea;font-size:13px}.sheet .grow{white-space:normal;width:100%}
+.sheet tr,.sheet section,.sheet footer{break-inside:avoid}
+.sheet .sums td{text-align:end;border:0}.sheet .grand td{font-weight:700;font-size:16px;border-top:2px solid #0c5c4a}
+.sheet footer{margin-top:auto;padding-top:14mm;width:60mm;align-self:flex-end;text-align:center;color:#5d6b65}
+.sheet footer::before{content:"";display:block;border-top:1px solid #5d6b65;margin-bottom:2mm}
+@page{size:A4;margin:14mm}
+@media print{body{background:#fff}.bar,#toast{display:none}.printing{padding:0;min-height:0}.sheet{border:0;padding:0;width:auto;min-height:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}

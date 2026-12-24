@@ -13,6 +13,19 @@ def f(type, ar, tr, **kw):
     return {"type": type, "ar": ar, "tr": tr, **kw}
 
 
+
+# The company's own details, printed on quotes and invoices. The logo is handled separately.
+SETTINGS = {
+    "name": f("text", "اسم شركتك", "Şirketinizin adı"),
+    "address": f("long", "العنوان", "Adres"),
+    "phone": f("text", "الهاتف", "Telefon"),
+    "email": f("text", "البريد", "E-posta"),
+    "tax_no": f("text", "الرقم الضريبي", "Vergi no"),
+    "bank": f("long", "بيانات البنك (تُطبع على الفواتير)", "Banka bilgileri (faturada yazdırılır)"),
+    "terms_ar": f("long", "شروط عرض السعر بالعربي", "Arapça teklif şartları"),
+    "terms_tr": f("long", "شروط عرض السعر بالتركي", "Türkçe teklif şartları"),
+}
+
 ENTITIES = {
     "companies": {
         "ar": "الشركات", "tr": "Şirketler", "title": "name", "write": ["sales"],

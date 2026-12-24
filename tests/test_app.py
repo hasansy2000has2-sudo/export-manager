@@ -174,3 +174,35 @@ def test_overview(con):
     o = client("admin@example.com").get("/api/overview").json()
     assert o["owed"] == {"USD": 13500}
     assert [len(o[k]) for k in ("overdue_invoices", "late_shipments", "missing_docs", "overdue_tasks")] == [1, 1, 1, 1]
+
+
+def test_settings_are_admin_only_and_validated(con):
+    a, s = client("admin@example.com"), client("sales@example.com")
+    assert s.get("/api/settings").status_code == 403
+    assert s.put("/api/settings", json={"name": "x"}).status_code == 403
+    assert a.put("/api/settings", json={"name": "شركتي", "logo": "data:image/png;base64,iVBORw0KGgo="}).status_code == 200
+    for bad in ("data:image/svg+xml;base64,AAAA", "https://example.com/x.png", "data:image/png;base64," + "A" * 700_001):
+        assert a.put("/api/settings", json={"logo": bad}).status_code == 400
+    assert a.get("/api/settings").json()["logo"].startswith("data:image/png")
+    assert s.get("/api/print/quotes/1").json()["seller"]["name"] == "شركتي"
+
+
+def test_printed_quote(con):
+    a = client("admin@example.com")
+    a.put("/api/r/quotes/1", json={"notes": "سر داخلي"})
+    r = a.get("/api/print/quotes/1")
+    d = r.json()
+    assert "سر داخلي" not in r.text
+    assert (d["number"], d["total"], sum(i["total"] for i in d["items"])) == ("Q-0001", 18500, 18500)
+    assert (d["items"][0]["ar"], d["items"][0]["tr"]) == ("زيت زيتون", "Zeytinyağı")
+    assert client().get("/api/print/quotes/1").status_code == 401
+    assert a.get("/api/print/employees/1").status_code == 404
+
+
+def test_printed_invoice_lists_order_lines_only_when_they_add_up(con):
+    a = client("admin@example.com")
+    d = a.get("/api/print/invoices/1").json()
+    assert (len(d["items"]), d["paid"], d["balance"], d["order"]) == (2, 5000, 13500, "S-0001")
+    a.put("/api/r/invoices/1", json={"amount": 9000})
+    d = a.get("/api/print/invoices/1").json()
+    assert (d["items"], d["total"], d["balance"]) == ([], 9000, 4000)

@@ -8,7 +8,7 @@ import sqlite3
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from .schema import ENTITIES
+from .schema import ENTITIES, SETTINGS
 
 ACTIONS = ("create", "update", "convert_quote", "invoice_order")
 PENDING_REF = re.compile(r"^@P(\d+)$")
@@ -342,6 +342,71 @@ def invoice_order(con, rid, due_date, actor, proposal_id=None):
         "customer_id": o["customer_id"], "order_id": rid, "amount": o["total"], "currency": o["currency"],
         "issue_date": date.today().isoformat(),
         "due_date": due_date or (date.today() + timedelta(days=30)).isoformat()}, actor, None, proposal_id)
+
+
+# ---------- company settings and printing ----------
+
+LOGO = re.compile(r"data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}")
+
+
+def settings(con):
+    saved = {r["key"]: r["value"] for r in con.execute("SELECT * FROM settings")}
+    return {k: saved.get(k, "") for k in (*SETTINGS, "logo")}
+
+
+def save_settings(con, data, actor):
+    old, changed = settings(con), {}
+    for k, v in data.items():
+        if k == "logo":
+            v = v or ""
+            if v and (not isinstance(v, str) or len(v) > 700_000 or not LOGO.fullmatch(v)):
+                raise AppError("الشعار يجب أن يكون صورة PNG أو JPG بحجم أقل من 500 كيلوبايت",
+                               "Logo 500 KB'tan küçük bir PNG veya JPG olmalı")
+        elif k in SETTINGS:
+            v = _clean(con, SETTINGS[k], v, False) or ""
+        else:
+            raise AppError(f"حقل غير معروف: {k}", f"Bilinmeyen alan: {k}")
+        if v != old[k]:
+            changed[k] = v
+            con.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, v))
+    if changed:
+        _audit(con, actor, None, "update", "settings", None, {k: "..." if k == "logo" else v for k, v in changed.items()})
+
+
+def printable(con, entity, rid):
+    """Everything a printed quote or invoice shows. Internal notes are left out on purpose."""
+    if entity not in ("quotes", "invoices"):
+        raise AppError("لا يمكن طباعة هذا القسم", "Bu bölüm yazdırılamaz", 404)
+    doc = get(con, entity, rid)
+    order = get(con, "orders", doc["order_id"]) if doc.get("order_id") else None
+    source = doc if entity == "quotes" else order
+    # An invoice may differ from its order (a deposit, say). Then the order's lines would not
+    # add up to the invoice, so none are returned and the page prints a single line instead.
+    if entity == "invoices" and order and (order["total"], order["currency"]) != (doc["amount"], doc["currency"]):
+        source = None
+    items = []
+    for i in source["items"] if source else []:
+        p = get(con, "products", i["product_id"]) if i["product_id"] else {}
+        own_text = i["description"] not in (p.get("name_ar"), p.get("name_tr"))
+        items.append({"ar": i["description"] if own_text else p["name_ar"],
+                      "tr": i["description"] if own_text else p["name_tr"] or p["name_ar"],
+                      "hs_code": p.get("hs_code"), "origin": p.get("origin"), "unit": p.get("unit"),
+                      "qty": i["qty"], "unit_price": i["unit_price"], "total": items_total([i]) / 100})
+    customer = get(con, "customers", doc["customer_id"])
+    company = get(con, "companies", customer["company_id"]) if customer["company_id"] else None
+    pick = lambda r, keys: {k: r.get(k) for k in keys} if r else None
+    return {
+        "number": doc["number"], "status": doc["status"], "currency": doc["currency"], "items": items,
+        "date": doc.get("issue_date") or doc["created_at"][:10],
+        "valid_until": doc.get("valid_until"), "due_date": doc.get("due_date"),
+        "incoterm": (doc if entity == "quotes" else order or {}).get("incoterm"),
+        "order": order["number"] if order else None,
+        "total": doc["total"] if entity == "quotes" else doc["amount"],
+        "paid": doc.get("paid", 0), "balance": doc.get("balance"),
+        "customer": pick(customer, ("name", "language", "phone", "email")),
+        "company": pick(company, ("name", "country", "city", "tax_no", "phone", "email")),
+        "seller": settings(con),
+    }
 
 
 # ---------- AI proposals ----------

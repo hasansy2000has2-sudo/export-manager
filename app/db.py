@@ -61,6 +61,7 @@ def init():
     CREATE TABLE IF NOT EXISTS conversations(
         id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id INTEGER NOT NULL, created_at TEXT NOT NULL
         DEFAULT (datetime('now')), messages TEXT NOT NULL DEFAULT '[]', transcript TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS reports(
         id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT (datetime('now')),
         body TEXT NOT NULL);

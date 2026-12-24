@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import ai, db, service
-from .schema import ENTITIES
+from .schema import ENTITIES, SETTINGS
 from .service import AppError
 
 SESSION_DAYS = 14
@@ -36,7 +36,7 @@ def app_error(_: Request, e: AppError):
 @app.middleware("http")
 async def headers(request, call_next):
     r = await call_next(request)
-    r.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+    r.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else "no-cache"
     return r
@@ -96,7 +96,7 @@ def state(c=Depends(con), session: str | None = Cookie(None)):
     except AppError:
         user = None
     return {"needs_setup": not c.execute("SELECT 1 FROM employees").fetchone(), "user": user,
-            "schema": ENTITIES if user else None}
+            "schema": ENTITIES if user else None, "settings_schema": SETTINGS if user else None}
 
 
 @app.post("/api/setup")
@@ -174,6 +174,23 @@ def new_chat(c=Depends(con), user=Depends(me)):
 @app.post("/api/daily")
 def run_daily(data: dict = Body({}), c=Depends(con), user=Depends(admin)):
     return {"body": ai.daily(c, "tr" if data.get("lang") == "tr" else "ar")}
+
+
+@app.get("/api/settings")
+def get_settings(c=Depends(con), user=Depends(admin)):
+    return service.settings(c)
+
+
+@app.put("/api/settings")
+def put_settings(data: dict = Body(), c=Depends(con), user=Depends(admin)):
+    with db.tx(c):
+        service.save_settings(c, data, user["id"])
+    return {"ok": True}
+
+
+@app.get("/api/print/{name}/{rid}")
+def print_data(name: str, rid: int, c=Depends(con), user=Depends(me)):
+    return service.printable(c, name, rid)
 
 
 @app.get("/api/audit")

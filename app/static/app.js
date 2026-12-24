@@ -18,10 +18,14 @@ const T = {
   convert: ["حوّله إلى طلب", "Siparişe çevir"], makeInvoice: ["أنشئ فاتورة", "Fatura oluştur"],
   product: ["منتج", "Ürün"], desc: ["الوصف", "Açıklama"], qty: ["الكمية", "Miktar"], price: ["سعر الوحدة", "Birim fiyat"], addItem: ["إضافة بند", "Kalem ekle"], removeItem: ["حذف البند", "Kalemi sil"],
   sureDelete: ["حذف هذا السجل نهائياً؟", "Bu kayıt kalıcı olarak silinsin mi?"], yes: ["نعم", "Evet"], no: ["لا", "Hayır"], ai: ["عبر المساعد", "asistan aracılığıyla"],
+  settings: ["بيانات الشركة", "Şirket bilgileri"], settingsHint: ["تُطبع هذه البيانات على عروض الأسعار والفواتير.", "Bu bilgiler teklif ve faturalara yazdırılır."],
+  logo: ["الشعار (PNG أو JPG)", "Logo (PNG veya JPG)"], removeLogo: ["حذف الشعار", "Logoyu kaldır"],
+  print: ["طباعة / PDF", "Yazdır / PDF"], printNow: ["طباعة أو حفظ PDF", "Yazdır veya PDF kaydet"], back: ["رجوع", "Geri"], docLang: ["لغة المستند", "Belge dili"],
+  noSeller: ["بيانات شركتك غير مُدخلة بعد، فلن تظهر على المستند. يضيفها المدير من صفحة بيانات الشركة.", "Şirket bilgileriniz henüz girilmedi, belgede görünmez. Yönetici Şirket bilgileri sayfasından ekler."],
   fromProposal: ["من الاقتراح", "Öneriden"],
   net: ["تعذّر الاتصال بالخادم", "Sunucuya bağlanılamadı"], keepPw: ["اتركها فارغة للإبقاء على الحالية", "Değiştirmemek için boş bırakın"], copy: ["نسخ النص", "Metni kopyala"], reason: ["سبب الرفض (اختياري)", "Ret nedeni (isteğe bağlı)"],
 };
-let lang = localStorage.lang === "tr" ? "tr" : "ar", user, schema, chatBusy = false;
+let lang = localStorage.lang === "tr" ? "tr" : "ar", user, schema, settingsSchema, chatBusy = false;
 const t = k => T[k][lang === "ar" ? 0 : 1];
 const opt = pair => pair[lang === "ar" ? 0 : 1];
 const $ = s => document.querySelector(s);
@@ -163,6 +167,7 @@ async function edit(e, r) {
       writable && h("button", { className: "main" }, t("save")),
       r && e === "quotes" && canWrite("orders") && h("button", { type: "button", onclick: act(() => go(`r/quotes/${r.id}/convert`, "orders")) }, t("convert")),
       r && e === "orders" && canWrite("invoices") && h("button", { type: "button", onclick: act(() => go(`r/orders/${r.id}/invoice`, "invoices")) }, t("makeInvoice")),
+      r && (e === "quotes" || e === "invoices") && h("button", { type: "button", onclick: () => { dialog.close(); location.hash = `print/${e}/${r.id}`; } }, t("print")),
       r && e === "messages" && h("button", { type: "button", onclick: act(async () => { await navigator.clipboard.writeText(r.body); toast(t("done")); }) }, t("copy")),
       h("button", { type: "button", onclick: () => dialog.close() }, t(writable ? "cancel" : "close")),
       r && user.role === "admin" && h("button", { type: "button", className: "danger", onclick: act(async () => {
@@ -226,8 +231,77 @@ async function audit(main) {
   main.append(h("div", { className: "head" }, h("h1", {}, t("audit"))), h("div", { className: "card table" }, h("table", {}, h("tbody", {}, rows.map(a => {
     const text = JSON.stringify(JSON.parse(a.changes));
     return h("tr", {}, h("td", {}, h("bdi", {}, a.at)), h("td", {}, h("bdi", {}, a.employee || ""), a.proposal_id && ` (${t("ai")} #${a.proposal_id})`),
-      h("td", {}, `${t(a.action)} · ${schema[a.entity][lang]} #${a.record_id}`), h("td", { title: text }, h("bdi", { className: "mute" }, text.length > 90 ? text.slice(0, 90) + "…" : text)));
+      h("td", {}, `${t(a.action)} · ${schema[a.entity] ? `${schema[a.entity][lang]} #${a.record_id}` : t("settings")}`), h("td", { title: text }, h("bdi", { className: "mute" }, text.length > 90 ? text.slice(0, 90) + "…" : text)));
   })))));
+}
+
+async function settingsPage(main) {
+  const s = await api("settings"), inputs = {};
+  let logo = s.logo;
+  const preview = h("div", {});
+  const showLogo = () => preview.replaceChildren(...(logo ? [h("img", { className: "logo", src: logo, alt: "" }), h("button", { type: "button", onclick: () => { logo = ""; showLogo(); } }, t("removeLogo"))] : []));
+  showLogo();
+  const file = h("input", { type: "file", accept: "image/png,image/jpeg", onchange: () => {
+    if (!file.files[0]) return;
+    const reader = new FileReader();
+    reader.onload = () => { logo = reader.result; showLogo(); };
+    reader.readAsDataURL(file.files[0]);
+  } });
+  main.append(h("div", { className: "head" }, h("h1", {}, t("settings"))), h("div", { className: "card" }, h("p", { className: "mute" }, t("settingsHint")),
+    h("form", { onsubmit: act(async () => {
+      await api("settings", "PUT", { ...Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value])), logo }); toast(t("done"));
+    }) }, h("div", { className: "form" },
+      Object.entries(settingsSchema).map(([k, f]) => h("label", { className: f.type === "long" ? "wide" : "" }, f[lang], inputs[k] = h(f.type === "long" ? "textarea" : "input", { value: s[k], dir: "auto" }))),
+      h("label", { className: "wide" }, t("logo"), file), h("div", { className: "wide" }, preview)),
+      h("div", { className: "actions" }, h("button", { className: "main" }, t("save"))))));
+}
+
+// ---------- printing ----------
+// The document's language is independent of the screen's; it starts as the customer's.
+const D = {
+  quotes: ["عرض سعر", "FİYAT TEKLİFİ"], invoices: ["فاتورة", "FATURA"], date: ["التاريخ", "Tarih"], valid: ["صالح حتى", "Geçerlilik"], due: ["تاريخ الاستحقاق", "Vade tarihi"],
+  order: ["الطلب", "Sipariş"], incoterm: ["شرط التسليم", "Teslim şekli"], to: ["إلى", "Sayın"], tax: ["الرقم الضريبي", "Vergi no"], item: ["البيان", "Açıklama"], hs: ["رمز HS", "GTİP / HS"], origin: ["المنشأ", "Menşe"],
+  qty: ["الكمية", "Miktar"], price: ["سعر الوحدة", "Birim fiyat"], amount: ["المبلغ", "Tutar"], total: ["الإجمالي", "Genel toplam"], paid: ["المدفوع", "Ödenen"], balance: ["المتبقي", "Kalan"],
+  bank: ["بيانات البنك", "Banka bilgileri"], terms: ["الشروط", "Şartlar"], sign: ["التوقيع والختم", "İmza ve kaşe"], draft: ["مسودة - غير صادرة", "TASLAK - kesilmemiştir"], cancelled: ["ملغاة", "İPTAL"],
+  perOrder: ["دفعة عن الطلب", "Sipariş bedeli"], perInvoice: ["قيمة الفاتورة", "Fatura bedeli"],
+};
+async function printPage(kind, id) {
+  const d = await api(`print/${kind}/${id}`);
+  let L = d.customer.language === "tr" ? "tr" : "ar";
+  const holder = h("div", {});
+  const draw = () => holder.replaceChildren(sheet(kind, d, L));
+  draw(); document.title = d.number;
+  return h("div", { className: "printing" }, h("div", { className: "bar" },
+    h("button", { onclick: () => location.hash = kind }, t("back")),
+    h("label", {}, t("docLang"), h("select", { onchange: ev => { L = ev.target.value; draw(); } }, [["ar", "العربية"], ["tr", "Türkçe"]].map(([v, n]) => h("option", { value: v, selected: v === L }, n)))),
+    h("button", { className: "main", onclick: () => print() }, t("printNow")),
+    !d.seller.name && h("span", { className: "bad" }, t("noSeller"))), holder);
+}
+function sheet(kind, d, L) {
+  const w = k => D[k][L === "ar" ? 0 : 1], s = d.seller, bdi = x => h("bdi", {}, x);
+  const num = (v, digits) => bdi(new Intl.NumberFormat(L === "tr" ? "tr-TR" : "en-US", digits ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 3 }).format(v));
+  const cash = v => h("bdi", { className: "num" }, num(v, true), " " + d.currency);
+  const fact = (k, v) => v && h("div", {}, h("span", { className: "k" }, w(k)), bdi(v));
+  const lines = d.items.length ? d.items : [{ [L]: d.order ? `${w("perOrder")} ${d.order}` : w("perInvoice"), qty: 1, unit_price: d.total, total: d.total }];
+  const hs = lines.some(i => i.hs_code), origin = lines.some(i => i.origin), span = 4 + hs + origin;
+  const sum = (k, v, cls) => h("tr", { className: cls }, h("td", { colSpan: span }, w(k)), h("td", {}, cash(v)));
+  const c = d.company, stamp = kind === "invoices" && (d.status === "draft" || d.status === "cancelled") && w(d.status);
+  return h("article", { className: "sheet", dir: L === "ar" ? "rtl" : "ltr", lang: L },
+    h("header", {}, h("div", {}, s.logo && h("img", { className: "logo", src: s.logo, alt: "" }), s.name && h("strong", {}, bdi(s.name)),
+      s.address && h("div", { className: "pre" }, s.address), [s.phone, s.email].filter(Boolean).map(x => h("div", {}, bdi(x))), s.tax_no && h("div", {}, w("tax") + ": ", bdi(s.tax_no))),
+      h("div", { className: "facts" }, h("h1", {}, w(kind)), h("div", { className: "no" }, bdi(d.number)), stamp && h("div", { className: "stamp" }, stamp),
+        fact("date", d.date), fact("valid", d.valid_until), fact("due", d.due_date), fact("order", d.order), fact("incoterm", d.incoterm))),
+    h("section", {}, h("div", { className: "k" }, w("to")), h("strong", {}, bdi(c?.name || d.customer.name)), c && h("div", {}, bdi(d.customer.name)),
+      c && (c.city || c.country) && h("div", {}, bdi([c.city, c.country].filter(Boolean).join(L === "ar" ? "، " : ", "))),
+      [d.customer.phone || c?.phone, d.customer.email || c?.email].filter(Boolean).map(x => h("div", {}, bdi(x))), c?.tax_no && h("div", {}, w("tax") + ": ", bdi(c.tax_no))),
+    h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", { className: "grow" }, w("item")), hs && h("th", {}, w("hs")), origin && h("th", {}, w("origin")), h("th", {}, w("qty")), h("th", {}, w("price")), h("th", {}, w("amount")))),
+      h("tbody", {}, lines.map((i, n) => h("tr", {}, h("td", {}, String(n + 1)), h("td", { className: "grow" }, bdi(i[L])), hs && h("td", {}, bdi(i.hs_code || "")), origin && h("td", {}, bdi(i.origin || "")),
+        h("td", {}, num(i.qty), i.unit && [" ", bdi(i.unit)]), h("td", {}, num(i.unit_price, true)), h("td", {}, num(i.total, true))))),
+      // tbody, not tfoot: browsers repeat a tfoot on every printed page.
+      h("tbody", { className: "sums" }, sum("total", d.total, "grand"), d.paid > 0 && [sum("paid", d.paid), sum("balance", d.balance)])),
+    kind === "invoices" && s.bank && h("section", {}, h("div", { className: "k" }, w("bank")), h("div", { className: "pre", dir: "auto" }, s.bank)),
+    kind === "quotes" && s["terms_" + L] && h("section", {}, h("div", { className: "k" }, w("terms")), h("div", { className: "pre" }, s["terms_" + L])),
+    h("footer", {}, w("sign")));
 }
 
 // ---------- shell ----------
@@ -240,15 +314,22 @@ let renderSeq = 0;
 async function render() {
   if (!user) return;
   const mine = ++renderSeq, page = location.hash.slice(1) || "home", main = h("main", {});
+  document.title = t("app");
+  if (page.startsWith("print/")) {
+    const view = await printPage(...page.split("/").slice(1)).catch(e => h("main", {}, h("div", { className: "card bad" }, e.message), h("a", { href: "#home" }, t("back"))));
+    if (mine === renderSeq && user) $("#app").replaceChildren(view);
+    return;
+  }
   const link = (id, label, extra) => h("a", { href: "#" + id, "aria-current": id === page ? "page" : null }, label, extra);
   try {
     if (page === "assistant") await assistant(main); else if (page === "approvals") await approvals(main);
-    else if (page === "audit" && user.role === "admin") await audit(main); else if (schema[page]) await records(main, page); else await home(main);
+    else if (page === "audit" && user.role === "admin") await audit(main);
+    else if (page === "settings" && user.role === "admin") await settingsPage(main); else if (schema[page]) await records(main, page); else await home(main);
   } catch (e) { if (!user) return; main.replaceChildren(h("div", { className: "card bad" }, e.message)); }
   if (mine !== renderSeq) return;
   $("#app").replaceChildren(h("div", { className: "shell" }, h("nav", {}, h("strong", {}, t("app")),
     link("home", t("home")), link("assistant", t("assistant")), link("approvals", t("approvals"), h("span", { className: "badge", id: "badge", hidden: true })), h("hr"),
-    Object.entries(schema).map(([k, s]) => link(k, s[lang])), user.role === "admin" && link("audit", t("audit")),
+    Object.entries(schema).map(([k, s]) => link(k, s[lang])), user.role === "admin" && [link("settings", t("settings")), link("audit", t("audit"))],
     h("div", { className: "who" }, h("span", {}, h("bdi", {}, user.name), " · ", opt(schema.employees.fields.role.options[user.role])), langButton(),
       h("button", { onclick: act(async () => { await api("logout", "POST"); user = null; start(); }) }, t("logout")))), main));
   const log = $(".log"); if (log) log.scrollTop = log.scrollHeight;
@@ -258,7 +339,7 @@ async function start() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr"; document.title = t("app");
   let s;
   try { s = await api("state"); } catch (e) { return $("#app").replaceChildren(h("div", { className: "login" }, e.message)); }
-  ({ user, schema } = s);
+  ({ user, schema, settings_schema: settingsSchema } = s);
   if (user) return render();
   const f = (name, type, ac) => h("label", {}, t(name), h("input", { name, type, required: true, autocomplete: ac, minLength: s.needs_setup && type === "password" ? 8 : 0 }));
   $("#app").replaceChildren(h("div", { className: "login" }, h("div", { className: "card" }, h("h1", {}, t("app")), h("p", { className: "mute" }, s.needs_setup ? t("setupHint") : ""),
